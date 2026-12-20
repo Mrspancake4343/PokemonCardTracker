@@ -9,7 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const TYPE_COLORS = { Grass: '#5fe36b', Fire: '#ff6b3d', Water: '#3db8ff', Lightning: '#ffe14d', Psychic: '#c77dff', Fighting: '#e0894a', Darkness: '#8a8fb5', Metal: '#b8c4d6', Fairy: '#ff8fd8', Dragon: '#d4a84a', Colorless: '#e8e8e8', Trainer: '#7de3c8', Energy: '#ffd27d' };
 const badge = (t, short) => { const c = TYPE_COLORS[t] || '#ccc'; return `<span class="type" style="background:${c};box-shadow:0 0 8px ${c}">${esc(short ? t[0] : t)}</span>`; };
-const img = (base, q = 'low') => base ? `${base}/${q}.webp` : '';
+const img = (base, q = 'low') => !base ? '' : base.includes('scrydex.com') ? `${base}/${q === 'low' ? 'small' : 'medium'}` : base.includes('pokemontcg.io') ? `${base}${q === 'low' ? '' : '_hires'}.png` : `${base}/${q}.webp`;
 
 let rows = [], typeFilter = '', current = null, toastT;
 function toast(m, err) { const t = $('#toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
@@ -131,7 +131,7 @@ async function openDetail(r, fromEl) {
     const dx = f.left + f.width / 2 - (t.left + t.width / 2), dy = f.top + f.height / 2 - (t.top + t.height / 2);
     dc.animate([{ transform: `translate(${dx}px,${dy}px) scale(${f.width / t.width}) rotateY(0)` }, { transform: 'translate(0,0) scale(1.06) rotateY(340deg)', offset: .75 }, { transform: 'none' }], { duration: 850, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
-  try { const c = await getCard(r.card_id); if (current === r) { $('#detailStats').innerHTML = statsHTML(r, c); fillBars(); } } catch { }
+  try { const c = r.data.src === 'sheet' ? sheetCard(r.data) : await getCard(r.card_id); if (current === r) { $('#detailStats').innerHTML = statsHTML(r, c); fillBars(); } } catch { }
 }
 function fillBars() { setTimeout(() => document.querySelectorAll('#detailStats .bar i').forEach(i => i.style.width = i.dataset.w + '%'), 450); }
 const row = (k, v) => v ? `<div class="row"><span>${esc(k)}</span><b>${v}</b></div>` : '';
@@ -146,7 +146,7 @@ function statsHTML(r, c) {
     if (c.attacks?.length) h += `<div class="panel" ${I()}><h3>Attacks</h3>${c.attacks.map(a => `<div class="atk"><div class="atk-h">${(a.cost || []).map(t => badge(t, 1)).join('')} ${esc(a.name)}<span class="dmg">${esc(a.damage ?? '')}</span></div>${a.effect ? `<p>${esc(a.effect)}</p>` : ''}</div>`).join('')}</div>`;
     if (c.effect) h += `<div class="panel" ${I()}><h3>Effect</h3><p style="margin:0">${esc(c.effect)}</p></div>`;
     const wr = a => (a || []).map(w => `${badge(w.type)} ${esc(w.value || '')}`).join(' ');
-    h += `<div class="panel" ${I()}><h3>Data</h3>${row('Category', esc(c.category))}${row('Weakness', wr(c.weaknesses))}${row('Resistance', wr(c.resistances))}${row('Retreat', c.retreat ? '◆'.repeat(c.retreat) : '')}${row('Illustrator', esc(c.illustrator))}</div>`;
+    h += `<div class="panel" ${I()}><h3>Data</h3>${row('Category', esc(c.category))}${row('Weakness', wr(c.weaknesses))}${row('Resistance', wr(c.resistances))}${row('Retreat', c.retreat ? '◆'.repeat(c.retreat) : '')}${row('Illustrator', esc(c.illustrator))}${row('Regulation', esc(c.reg))}${row('Standard legal', esc(c.legal))}${row('Notes', esc(c.notes))}</div>`;
     if (c.description) h += `<div class="panel" ${I()}><h3>Dex entry</h3><p style="margin:0;font-style:italic">${esc(c.description)}</p></div>`;
   } else h += `<div class="panel" ${I()}><h3>Loading data…</h3></div>`;
   h += `<div class="panel" ${I()}><h3>In collection</h3><div class="qty-ctl"><button class="icon-btn" data-q="-1">−</button><b id="dQty">${r.qty}</b><button class="icon-btn" data-q="1">+</button></div><button class="btn danger" data-remove>Remove from collection</button></div>`;
@@ -286,24 +286,39 @@ let busy = false;
 async function runScan(src, x, y, w, h, whole) {
   if (busy) return; busy = true; $('#scanResults').innerHTML = '';
   try {
-    await loadIndex();
+    if (mode !== 'card') await loadIndex();
     const items = []; let raw = '';
     if (mode === 'card') {
-      let top = '', bot = '';
+      let top = [], bot = '', full = [];
       if (!whole) {
         const sc = Math.min(3, 1400 / w);
         status('Reading name…');
         const t = await ocrFull(toCanvas(src, x, y, w, h * .2, sc));
-        top = [...t.lines].sort((a, b) => b.h - a.h).map(l => l.text).join('\n'); // biggest text first = the name, not "Evolves from…"
+        top = [...t.lines].sort((a, b) => b.h - a.h).map(l => l.text); // biggest text first = the name
         status('Reading number…'); bot = await ocr(toCanvas(src, x, y + h * .82, w, h * .18, sc));
       }
-      let full = '';
-      const lines = top.split('\n');
-      let name = lines.map(matchName).find(Boolean), m = bot.match(NUM);
-      if (!name || !m) { status('Reading whole card…'); full = await ocr(toCanvas(src, x, y, w, h, Math.min(2, 1800 / Math.max(w, h)))); }
-      name ||= full.split('\n').map(matchName).find(Boolean);
-      m ||= full.match(NUM);
-      if (name) items.push({ name, num: m ? +m[1] : 0, total: m ? +m[2] : 0, qty: 1 });
+      let m = bot.match(NUM);
+      const num = () => m ? +m[1] : 0;
+      // 1) match against HIS collection first (small list = far more accurate)
+      let ms = rows.length ? matchCollection(top, num()) : [];
+      if (!ms.length || (ms[0].best < .75 && !ms[0].numHit)) {
+        status('Reading whole card…');
+        full = (await ocr(toCanvas(src, x, y, w, h, Math.min(2, 1800 / Math.max(w, h))))).split('\n');
+        m ||= full.join('\n').match(NUM);
+        if (rows.length) ms = matchCollection([...top, ...full], num());
+      }
+      // 2) fallback: every card in existence
+      const searchAll = async () => {
+        status('Searching all cards…');
+        try { await loadIndex(); } catch { return status('Card database offline. Use Search instead.'); }
+        const name = [...top, ...full].map(matchName).find(Boolean);
+        if (!name) return status('No card recognized. Try brighter light, fill the frame, or use Search.');
+        const it = { name, num: num(), total: m ? +m[2] : 0, qty: 1 };
+        Object.assign(it, await resolve(it.name, it.num, it.total));
+        status('Closest card overall:'); if (it.best) renderResults([it]);
+      };
+      if (ms.length) renderMatches(ms, searchAll); else await searchAll();
+      return;
     } else if (mode === 'multi') {
       status('Reading all cards… this can take 10–30 seconds');
       const r = await ocrFull(toCanvas(src, x, y, w, h, Math.min(2, 3200 / Math.max(w, h))), '11');
@@ -372,6 +387,109 @@ function renderResults(items) {
   };
 }
 
+/* ---------- COLLECTION MATCHING (card scan) ---------- */
+function matchCollection(lines, num) {
+  const out = [], L = lines.map(l => norm(l).split(' ').filter(Boolean)).filter(w => w.length);
+  for (const r of rows) {
+    const n = norm(r.data.name).replace(/ (ex|v|vmax|vstar|gx)$/, ''); if (!n) continue;
+    const k = n.split(' ').length; let best = 0;
+    for (const w of L) for (let i = 0; i + k <= w.length && best < 1; i++) {
+      const win = w.slice(i, i + k).join(' ');
+      if (Math.abs(win.length - n.length) > Math.max(2, n.length * .4)) continue;
+      best = Math.max(best, 1 - lev(n, win) / Math.max(n.length, win.length));
+    }
+    if (n.length <= 4 && best < .99) best = 0; // short names must be exact
+    const numHit = !!num && parseInt(r.data.localId, 10) === num;
+    if (best >= .6 || numHit) out.push({ r, best, numHit, score: best + (numHit ? .6 : 0) });
+  }
+  out.sort((a, b) => b.score - a.score);
+  if (out[0]?.best >= .75) return out.filter(m => m.best >= .5).slice(0, 3); // clear match: drop number-only noise
+  return out.slice(0, 3);
+}
+function renderMatches(ms, searchAll) {
+  const sure = ms[0].best > .85 || (ms[0].numHit && ms[0].best > .6);
+  status(sure ? 'Found it in your collection' : 'Best guesses from your collection:');
+  const box = $('#scanResults');
+  box.innerHTML = ms.map((m, i) => `
+    <div class="res" data-i="${i}">
+      ${m.r.data.image ? `<img src="${esc(img(m.r.data.image))}" alt="" data-open>` : '<span></span>'}
+      <div><div class="nm">${esc(m.r.data.name)}</div><div class="st">${esc(m.r.data.set)}${m.r.data.localId ? ' #' + esc(m.r.data.localId) : ''} · you have ${m.r.qty}</div></div>
+      <div class="btns"><button class="btn ghost" data-open>Stats</button><button class="btn primary" data-plus>+1</button></div>
+    </div>`).join('') + `<button class="btn ghost" data-more style="width:100%">Not in my collection? Search all cards</button>`;
+  box.onclick = async e => {
+    if (e.target.closest('[data-more]')) return searchAll();
+    const el = e.target.closest('.res'); if (!el) return;
+    const m = ms[el.dataset.i];
+    if (e.target.closest('[data-plus]')) { if (await setQty(m.r, m.r.qty + 1)) { toast(`${m.r.data.name}: now ×${m.r.qty}`); renderMatches(ms, searchAll); } }
+    else if (e.target.closest('[data-open]')) openDetail(m.r);
+  };
+}
+
+/* ---------- SPREADSHEET IMPORT ---------- */
+const COST = { G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal', N: 'Dragon', Y: 'Fairy', C: 'Colorless' };
+async function importSheet(file) {
+  toast('Importing spreadsheet…');
+  let XLSX; try { XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'); } catch { return toast('Could not load the spreadsheet reader. Check your connection.', true); }
+  const list = parseWorkbook(XLSX, await file.arrayBuffer());
+  if (!list.length) return toast('No cards found in that file', true);
+  const uid = (await sb.auth.getUser()).data.user?.id;
+  if (!uid) return toast('Please sign in first', true);
+  const { error } = await sb.from('cards').upsert(list.map(x => ({ ...x, user_id: uid })), { onConflict: 'user_id,card_id' });
+  if (error) return dbErr(error);
+  toast(`Imported ${list.length} cards (${list.reduce((s, x) => s + x.qty, 0)} total)`);
+  loadCollection();
+}
+function parseWorkbook(XLSX, buf) {
+  const wb = XLSX.read(buf);
+  const merged = new Map();
+  for (const sn of wb.SheetNames) {
+    const ws = wb.Sheets[sn]; if (!ws['!ref']) continue;
+    const R = XLSX.utils.decode_range(ws['!ref']), cell = (r, c) => ws[XLSX.utils.encode_cell({ r, c })];
+    const head = {};
+    for (let c = R.s.c; c <= R.e.c; c++) { const v = cell(R.s.r, c)?.v; if (v != null) head[String(v).trim()] = c; }
+    if (!('Card Name' in head)) continue; // skips the Summary sheet
+    const isPkmn = 'HP' in head;
+    for (let r = R.s.r + 1; r <= R.e.r; r++) {
+      const g = k => k in head ? String(cell(r, head[k])?.v ?? '').trim() : '';
+      const name = g('Card Name'); if (!name) continue;
+      const qty = Math.max(1, parseInt(g('Qty'), 10) || 1);
+      const link = 'Image' in head ? cell(r, head.Image)?.l?.Target || '' : '';
+      let pid = '', image = '', mm;
+      if ((mm = link.match(/scrydex\.com\/pokemon\/([^/?#]+)/))) { pid = mm[1]; image = `https://images.scrydex.com/pokemon/${pid}`; }
+      else if ((mm = link.match(/pokemontcg\.io\/([^/]+)\/([^/_.]+)(?:_hires)?\.png/))) { pid = `${mm[1]}-${mm[2]}`; image = `https://images.pokemontcg.io/${mm[1]}/${mm[2]}`; }
+      const id = pid || 'x-' + norm(`${name} ${g('Set')} ${g('Card #')}`).replace(/ /g, '-');
+      const data = {
+        src: 'sheet', name, image, set: g('Set'), setId: g('Set'), localId: g('Card #'),
+        rarity: g('Rarity'), types: isPkmn && g('Type') ? g('Type').split(/\s*[\/,]\s*/) : [], hp: +g('HP') || 0,
+        category: isPkmn ? 'Pokemon' : /energy/i.test(sn) ? 'Energy' : 'Trainer', kind: g('Kind') || sn,
+        stage: g('Stage'), evolveFrom: g('Evolves From'), ability: g('Ability'), attacks: [g('Attack 1'), g('Attack 2')].filter(Boolean),
+        weakness: g('Weakness'), resistance: g('Resistance'), retreat: +g('Retreat') || 0, text: g('Card Text'),
+        reg: g('Reg.'), legal: g('Standard Legal'), condition: g('Condition'), notes: g('Notes')
+      };
+      if (merged.has(id)) merged.get(id).qty += qty; else merged.set(id, { card_id: id, qty, data });
+    }
+  }
+  return [...merged.values()];
+}
+$('#importInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importSheet(f).catch(err => toast('Import failed: ' + err.message, true)); };
+// turn a spreadsheet row into the same shape the detail view uses for online cards
+function sheetCard(d) {
+  const split = s => { const i = s.search(/\s[—–]\s|\s-\s/); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i).replace(/^\s[—–-]\s/, '')]; };
+  const atk = s => {
+    const [head, effect] = split(s), m = head.match(/^(.*?)\s*\[([A-Z]*)\]\s*(.*)$/);
+    return m ? { name: m[1], cost: [...m[2]].map(ch => COST[ch] || 'Colorless'), damage: m[3].trim(), effect } : { name: head, cost: [], damage: '', effect };
+  };
+  const wr = s => s ? [{ type: s.split(/\s+/)[0], value: s.split(/\s+/).slice(1).join(' ') }] : [];
+  const am = d.ability && d.ability.match(/^(.*?)\s*\((Ability|Pok[eé]-Power|Pok[eé]-Body)\):\s*(.*)$/s);
+  const ab = am ? [am[1], am[3]] : d.ability ? split(d.ability) : null;
+  return {
+    name: d.name, hp: d.hp, types: d.types, stage: d.stage, evolveFrom: d.evolveFrom, rarity: d.rarity, set: { name: d.set },
+    abilities: ab ? [{ name: ab[0], type: 'Ability', effect: ab[1] }] : [], attacks: (d.attacks || []).map(atk),
+    weaknesses: wr(d.weakness), resistances: wr(d.resistance), retreat: d.retreat,
+    category: d.category === 'Pokemon' ? 'Pokémon' : d.kind, effect: d.text, reg: d.reg, legal: d.legal, notes: d.notes
+  };
+}
+
 /* ---------- PICKER & ADD ---------- */
 function pick(title, cands, cb) {
   $('#pickTitle').textContent = title; $('#picker').classList.remove('hidden');
@@ -397,3 +515,4 @@ $('#addResults').onclick = e => { const el = e.target.closest('.holo-card'); if 
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 window.__hdReady = true;
+window.__hd = { parseWorkbook, sheetCard, matchCollection, setRows: r => { rows = r; } }; // for testing

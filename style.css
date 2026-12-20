@@ -122,3 +122,4 @@ input:focus,select:focus{border-color:rgba(255,212,59,.7);background-color:var(-
 .logo b{background:linear-gradient(90deg,var(--a3),#ffb01f);-webkit-background-clip:text;background-clip:text;color:transparent}
 .tabbar svg{stroke:var(--txt)}
 .tabbar button:first-child svg{stroke:var(--a1)}
+#detail{z-index:55}
