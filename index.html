@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HoloDex">
+<meta name="theme-color" content="#05060f">
+<title>HoloDex</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<!-- LOGIN -->
+<section id="login" class="screen">
+  <div class="login-box">
+    <div class="logo"><span class="ring"></span><h1>HOLO<b>DEX</b></h1></div>
+    <p class="sub">Card collection terminal</p>
+    <form id="loginForm">
+      <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+      <input id="password" type="password" placeholder="Password (min 6)" autocomplete="current-password" minlength="6" required>
+      <button type="submit" class="btn primary">Sign in</button>
+      <button type="button" id="signupBtn" class="btn ghost">Create account</button>
+    </form>
+    <p id="loginMsg" class="msg"></p>
+  </div>
+</section>
+
+<!-- MAIN APP -->
+<section id="app" class="screen hidden">
+  <header class="hud">
+    <div class="logo small"><span class="ring"></span><h1>HOLO<b>DEX</b></h1></div>
+    <button id="logoutBtn" class="icon-btn" title="Sign out">⏻</button>
+  </header>
+  <div class="stats">
+    <div><b id="statTotal">0</b><span>cards</span></div>
+    <div><b id="statUnique">0</b><span>unique</span></div>
+    <div><b id="statSets">0</b><span>sets</span></div>
+  </div>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Search collection…">
+    <select id="sort">
+      <option value="new">Newest</option>
+      <option value="name">Name</option>
+      <option value="set">Set</option>
+      <option value="hp">HP</option>
+    </select>
+  </div>
+  <div id="typeChips" class="chips"></div>
+  <main id="grid" class="grid"></main>
+  <p id="empty" class="empty hidden">No cards yet. Tap <b>Scan</b> or <b>Add</b> below to start.</p>
+
+  <nav class="tabbar">
+    <button data-act="scanCard"><span>◎</span>Scan card</button>
+    <button data-act="scanList"><span>☰</span>Scan list</button>
+    <button data-act="add"><span>＋</span>Add</button>
+  </nav>
+</section>
+
+<!-- CARD DETAIL -->
+<div id="detail" class="overlay hidden">
+  <div class="detail-inner">
+    <button class="close icon-btn" data-close>✕</button>
+    <div class="detail-card-wrap"><div id="detailCard" class="holo-card big"></div></div>
+    <div id="detailStats" class="detail-stats"></div>
+  </div>
+</div>
+
+<!-- SCANNER -->
+<div id="scanner" class="overlay hidden">
+  <div class="scan-inner">
+    <button class="close icon-btn" data-close>✕</button>
+    <h2 id="scanTitle">Scan</h2>
+    <div class="viewfinder">
+      <video id="video" playsinline muted autoplay></video>
+      <div id="frame" class="frame"><i></i><i></i><i></i><i></i><div class="laser"></div></div>
+    </div>
+    <p id="scanStatus" class="msg"></p>
+    <div class="scan-actions">
+      <label class="btn ghost">Photo<input id="photoInput" type="file" accept="image/*" hidden></label>
+      <button id="captureBtn" class="btn primary">Capture</button>
+    </div>
+    <div id="scanResults" class="results"></div>
+  </div>
+</div>
+
+<!-- ADD / SEARCH -->
+<div id="adder" class="overlay hidden">
+  <div class="scan-inner">
+    <button class="close icon-btn" data-close>✕</button>
+    <h2>Add card</h2>
+    <input id="addSearch" type="search" placeholder="Pokémon name, e.g. Pikachu">
+    <div id="addResults" class="pick-grid"></div>
+  </div>
+</div>
+
+<!-- PICKER -->
+<div id="picker" class="overlay hidden">
+  <div class="scan-inner">
+    <button class="close icon-btn" data-close>✕</button>
+    <h2 id="pickTitle">Choose printing</h2>
+    <div id="pickGrid" class="pick-grid"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
