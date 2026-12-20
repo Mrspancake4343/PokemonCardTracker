@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=6">
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
 </head>
 <body>
@@ -37,7 +37,7 @@
 <section id="app" class="screen hidden">
   <header class="hud">
     <div class="logo small"><span class="ring"></span><h1>Holo<b>Dex</b></h1></div>
-    <button id="logoutBtn" class="icon-btn" title="Sign out">⏻</button>
+    <button id="logoutBtn" class="icon-btn" title="Sign out">â»</button>
   </header>
   <div class="stats">
     <div><b id="statTotal">0</b><span>cards</span></div>
@@ -45,7 +45,7 @@
     <div><b id="statSets">0</b><span>sets</span></div>
   </div>
   <div class="toolbar">
-    <input id="search" type="search" placeholder="Search collection…">
+    <input id="search" type="search" placeholder="Search collectionâ€¦">
     <select id="sort">
       <option value="new">Newest</option>
       <option value="name">Name</option>
@@ -68,7 +68,7 @@
 <!-- CARD DETAIL -->
 <div id="detail" class="overlay hidden">
   <div class="detail-inner">
-    <button class="close icon-btn" data-close>✕</button>
+    <button class="close icon-btn" data-close>âœ•</button>
     <div class="detail-card-wrap"><div id="detailCard" class="holo-card big"></div></div>
     <div id="detailStats" class="detail-stats"></div>
   </div>
@@ -77,7 +77,7 @@
 <!-- SCANNER -->
 <div id="scanner" class="overlay hidden">
   <div class="scan-inner">
-    <button class="close icon-btn" data-close>✕</button>
+    <button class="close icon-btn" data-close>âœ•</button>
     <h2 id="scanTitle">Scan</h2>
     <div class="viewfinder">
       <video id="video" playsinline muted autoplay></video>
@@ -95,9 +95,9 @@
 <!-- ADD / SEARCH -->
 <div id="adder" class="overlay hidden">
   <div class="scan-inner">
-    <button class="close icon-btn" data-close>✕</button>
+    <button class="close icon-btn" data-close>âœ•</button>
     <h2>Add card</h2>
-    <input id="addSearch" type="search" placeholder="Pokémon name, e.g. Pikachu">
+    <input id="addSearch" type="search" placeholder="PokÃ©mon name, e.g. Pikachu">
     <div id="addResults" class="pick-grid"></div>
   </div>
 </div>
@@ -105,14 +105,14 @@
 <!-- PICKER -->
 <div id="picker" class="overlay hidden">
   <div class="scan-inner">
-    <button class="close icon-btn" data-close>✕</button>
+    <button class="close icon-btn" data-close>âœ•</button>
     <h2 id="pickTitle">Choose printing</h2>
     <div id="pickGrid" class="pick-grid"></div>
   </div>
 </div>
 
 <div id="toast" class="toast"></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=6"></script>
 <script>setTimeout(function(){ if(!window.__hdReady){ var m=document.getElementById('loginMsg'); if(m) m.textContent='App failed to load. Check your connection, then close and reopen the app.'; } }, 6000);</script>
 </body>
 </html>
