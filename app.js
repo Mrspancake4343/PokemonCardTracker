@@ -41,7 +41,7 @@ async function loadCollection() {
   try { rows = JSON.parse(localStorage.getItem('hd_cards')) || []; } catch { rows = []; }
   render();
   const { data, error } = await sb.from('cards').select('*').order('created_at', { ascending: false });
-  if (error) return toast('Offline: showing saved copy');
+  if (error) return /fetch|network/i.test(error.message) ? toast('Offline: showing saved copy', true) : dbErr(error);
   rows = data; saveLocal(); render();
 }
 
@@ -54,6 +54,7 @@ const summarize = c => ({ name: c.name, image: c.image || '', set: c.set?.name |
 
 function dbErr(error) {
   const m = /schema cache|does not exist|PGRST205/i.test(error.message + error.code) ? 'Database not set up yet: run schema.sql in Supabase'
+    : /permission denied|42501/i.test(error.message + error.code) ? 'Database permissions missing: run the GRANT line from schema.sql'
     : /JWT|auth/i.test(error.message) ? 'Session expired, please sign in again' : error.message;
   toast(m, true); return false;
 }
@@ -172,10 +173,14 @@ document.querySelector('.tabbar').onclick = e => {
 let byName = null, names = null;
 async function loadIndex() {
   if (byName) return;
-  const url = `${API}/cards`, cache = await caches.open('tcg-index');
-  let res = await cache.match(url);
+  const url = `${API}/cards`;
+  let cache = null, res = null;
+  try { cache = await caches.open('tcg-index'); res = await cache.match(url); } catch { }
   if (!res || Date.now() - (+localStorage.getItem('hd_idx_t') || 0) > 7 * 864e5) {
-    try { const r = await fetch(url); if (r.ok) { await cache.put(url, r.clone()); localStorage.setItem('hd_idx_t', Date.now()); res = r; } } catch { }
+    try {
+      const r = await fetch(url);
+      if (r.ok) { try { await cache?.put(url, r.clone()); localStorage.setItem('hd_idx_t', Date.now()); } catch { } res = r; }
+    } catch { }
   }
   if (!res) throw new Error('Card database unavailable');
   byName = new Map();
@@ -190,7 +195,9 @@ function lev(a, b) {
   for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
   return p[b.length];
 }
-function fuzzy(win) {
+// short names (Hop, May, Red...) and common words only count if they are the whole line
+const RISKY = new Set(['potion', 'switch', 'sleep', 'energy', 'basic']);
+function fuzzy(win, min = .8) {
   if (win.length < 5) return null;
   let best = null, bs = 0;
   for (const n of buckets.get(win[0]) || []) {
@@ -198,15 +205,16 @@ function fuzzy(win) {
     const s = 1 - lev(n, win) / Math.max(n.length, win.length);
     if (s > bs) { bs = s; best = n; }
   }
-  return bs >= .8 ? best : null;
+  return bs >= min ? best : null;
 }
 // every card name in a line, left to right; exact (longest first) beats fuzzy
-function matchAll(line) {
-  const w = norm(line).split(' ').filter(Boolean), out = [];
+function matchAll(line, min = .8) {
+  const L = norm(line), w = L.split(' ').filter(Boolean), out = [];
+  const ok = s => byName.has(s) && (s === L || (s.length >= 4 && !RISKY.has(s)));
   for (let i = 0; i < w.length;) {
     let hit = null, k;
-    for (k = Math.min(4, w.length - i); k >= 1; k--) { const s = w.slice(i, i + k).join(' '); if (s.length >= 3 && byName.has(s)) { hit = s; break; } }
-    if (!hit) for (k = Math.min(3, w.length - i); k >= 1; k--) { hit = fuzzy(w.slice(i, i + k).join(' ')); if (hit) break; }
+    for (k = Math.min(4, w.length - i); k >= 1; k--) { const s = w.slice(i, i + k).join(' '); if (ok(s)) { hit = s; break; } }
+    if (!hit) for (k = Math.min(3, w.length - i); k >= 1; k--) { hit = fuzzy(w.slice(i, i + k).join(' '), min); if (hit && RISKY.has(hit)) hit = null; if (hit) break; }
     if (hit) { out.push(hit); i += k; } else i++;
   }
   return out;
@@ -245,16 +253,19 @@ function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; 
 
 function toCanvas(src, sx, sy, sw, sh, scale) {
   const c = document.createElement('canvas'); c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
-  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
-  for (let i = 0; i < p.length; i += 4) { const g = Math.min(255, Math.max(0, (0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2] - 128) * 1.5 + 128)); p[i] = p[i + 1] = p[i + 2] = g; }
-  x.putImageData(d, 0, 0); return c;
+  c.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height); // Tesseract does its own binarization
+  return c;
 }
-async function ocr(canvas, psm = '3') {
+// returns { text, lines: [{ text, h, conf }] }
+async function ocrFull(canvas, psm = '3') {
   if (!window.Tesseract) throw new Error('Scanner engine still loading, try again in a moment');
   if (!worker) { status('Loading scanner engine (first time only)…'); worker = await Tesseract.createWorker('eng'); }
   await worker.setParameters({ tessedit_pageseg_mode: psm }); // 11 = sparse text, best for many cards
-  return (await worker.recognize(canvas)).data.text;
+  const d = (await worker.recognize(canvas)).data;
+  const lines = (d.lines || []).map(l => ({ text: l.text, h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0, conf: l.confidence ?? 100 }));
+  return { text: d.text || '', lines: lines.length ? lines : (d.text || '').split('\n').map(t => ({ text: t, h: 0, conf: 100 })) };
+}
+const ocr = async (c, psm) => (await ocrFull(c, psm)).text;
 }
 
 $('#captureBtn').onclick = async () => {
@@ -277,7 +288,7 @@ async function runScan(src, x, y, w, h, whole) {
   if (busy) return; busy = true; $('#scanResults').innerHTML = '';
   try {
     await loadIndex();
-    const items = [];
+    const items = []; let raw = '';
     if (mode === 'card') {
       let top = '', bot = '';
       if (!whole) {
@@ -294,27 +305,39 @@ async function runScan(src, x, y, w, h, whole) {
       if (name) items.push({ name, num: m ? +m[1] : 0, total: m ? +m[2] : 0, qty: 1 });
     } else if (mode === 'multi') {
       status('Reading all cards… this can take 10–30 seconds');
-      const text = await ocr(toCanvas(src, x, y, w, h, Math.min(2, 3200 / Math.max(w, h))), '11');
+      const r = await ocrFull(toCanvas(src, x, y, w, h, Math.min(2, 3200 / Math.max(w, h))), '11');
+      raw = r.text;
       status('Matching cards…');
+      // card names are the big bold text: keep only tall, confident, short lines
+      const hs = r.lines.map(l => l.h).filter(Boolean).sort((a, b) => a - b);
+      const minH = hs.length ? hs[Math.floor(hs.length * .9)] * .55 : 0;
       const counts = new Map();
-      for (const line of text.split('\n')) {
-        if (norm(line).split(' ').length > 7) continue; // skip rules/attack text
-        for (const name of matchAll(line)) counts.set(name, (counts.get(name) || 0) + 1);
+      for (const l of r.lines) {
+        if (l.conf < 55 || l.h < minH || norm(l.text).split(' ').length > 6) continue;
+        const name = matchAll(l.text, .85)[0];
+        if (name) counts.set(name, (counts.get(name) || 0) + 1);
       }
       for (const [name, qty] of counts) items.push({ name, num: 0, total: 0, qty });
     } else {
-      status('Reading list…');
-      const text = await ocr(toCanvas(src, x, y, w, h, Math.min(2, 2200 / Math.max(w, h))));
-      status('Matching cards…');
+      const c = toCanvas(src, x, y, w, h, Math.min(2.5, 2400 / Math.max(w, h)));
       const seen = new Map();
-      for (const line of text.split('\n')) {
-        const name = matchName(line); if (!name) continue;
-        const m = line.match(NUM), qm = line.replace(NUM, '').match(/(?:^|\s)(\d{1,2})\s*[x×]\b|\b[x×]\s*(\d{1,2})\b|^\s*(\d{1,2})\s+\D/i);
-        const qty = qm ? +(qm[1] || qm[2] || qm[3]) : 1, num = m ? +m[1] : 0, key = name + '|' + num;
-        if (seen.has(key)) seen.get(key).qty += qty; else { const it = { name, num, total: m ? +m[2] : 0, qty }; seen.set(key, it); items.push(it); }
+      for (const psm of ['3', '6', '11']) { // retry other layouts if nothing matched
+        status(psm === '3' ? 'Reading list…' : 'Trying another way to read it…');
+        const text = await ocr(c, psm); raw = text;
+        for (const line of text.split('\n')) {
+          const name = matchAll(line, .75)[0]; if (!name) continue;
+          const m = line.match(NUM), qm = line.replace(NUM, '').match(/(?:^|\s)(\d{1,2})\s*[x×]\b|\b[x×]\s*(\d{1,2})\b|^\s*(\d{1,2})\s+\D/i);
+          const qty = qm ? +(qm[1] || qm[2] || qm[3]) : 1, num = m ? +m[1] : 0, key = name + '|' + num;
+          if (seen.has(key)) seen.get(key).qty += qty; else { const it = { name, num, total: m ? +m[2] : 0, qty }; seen.set(key, it); items.push(it); }
+        }
+        if (items.length) break;
       }
     }
-    if (!items.length) { status('No cards recognized. Try better light, hold steady, or use Photo.'); return; }
+    if (!items.length) {
+      status('No cards recognized. Try brighter light, get closer, or use Photo.');
+      $('#scanResults').innerHTML = raw.trim() ? `<details class="panel"><summary class="msg">What the scanner read</summary><pre style="white-space:pre-wrap;font-size:.8rem;color:var(--dim)">${esc(raw.slice(0, 2000))}</pre></details>` : '';
+      return;
+    }
     status(`Found ${items.length} card${items.length > 1 ? 's' : ''}. Check them, then add.`);
     for (const it of items) Object.assign(it, await resolve(it.name, it.num, it.total));
     renderResults(items.filter(it => it.best));

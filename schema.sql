@@ -10,6 +10,7 @@ create table if not exists public.cards (
 );
 
 alter table public.cards enable row level security;
+grant select, insert, update, delete on public.cards to authenticated;
 
 create policy "own cards select" on public.cards for select using (auth.uid() = user_id);
 create policy "own cards insert" on public.cards for insert with check (auth.uid() = user_id);
