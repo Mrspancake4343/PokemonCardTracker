@@ -266,7 +266,6 @@ async function ocrFull(canvas, psm = '3') {
   return { text: d.text || '', lines: lines.length ? lines : (d.text || '').split('\n').map(t => ({ text: t, h: 0, conf: 100 })) };
 }
 const ocr = async (c, psm) => (await ocrFull(c, psm)).text;
-}
 
 $('#captureBtn').onclick = async () => {
   if (!stream || !video.videoWidth) return status('No camera — use Photo');
@@ -397,3 +396,4 @@ $('#addSearch').oninput = () => {
 $('#addResults').onclick = e => { const el = e.target.closest('.holo-card'); if (el) addCard(el.dataset.id); };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+window.__hdReady = true;

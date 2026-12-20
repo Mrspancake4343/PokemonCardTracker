@@ -23,7 +23,7 @@
   <div class="login-box">
     <div class="logo"><span class="ring"></span><h1>Holo<b>Dex</b></h1></div>
     <p class="sub">Your card collection, everywhere</p>
-    <form id="loginForm">
+    <form id="loginForm" onsubmit="return false">
       <input id="email" type="email" placeholder="Email" autocomplete="email" required>
       <input id="password" type="password" placeholder="Password (min 6)" autocomplete="current-password" minlength="6" required>
       <button type="submit" class="btn primary">Sign in</button>
@@ -113,5 +113,6 @@
 
 <div id="toast" class="toast"></div>
 <script type="module" src="app.js"></script>
+<script>setTimeout(function(){ if(!window.__hdReady){ var m=document.getElementById('loginMsg'); if(m) m.textContent='App failed to load. Check your connection, then close and reopen the app.'; } }, 6000);</script>
 </body>
 </html>
