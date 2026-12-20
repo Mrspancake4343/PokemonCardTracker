@@ -21,8 +21,8 @@
 <!-- LOGIN -->
 <section id="login" class="screen">
   <div class="login-box">
-    <div class="logo"><span class="ring"></span><h1>HOLO<b>DEX</b></h1></div>
-    <p class="sub">Card collection terminal</p>
+    <div class="logo"><span class="ring"></span><h1>Holo<b>Dex</b></h1></div>
+    <p class="sub">Your card collection, everywhere</p>
     <form id="loginForm">
       <input id="email" type="email" placeholder="Email" autocomplete="email" required>
       <input id="password" type="password" placeholder="Password (min 6)" autocomplete="current-password" minlength="6" required>
@@ -36,7 +36,7 @@
 <!-- MAIN APP -->
 <section id="app" class="screen hidden">
   <header class="hud">
-    <div class="logo small"><span class="ring"></span><h1>HOLO<b>DEX</b></h1></div>
+    <div class="logo small"><span class="ring"></span><h1>Holo<b>Dex</b></h1></div>
     <button id="logoutBtn" class="icon-btn" title="Sign out">⏻</button>
   </header>
   <div class="stats">
@@ -58,9 +58,10 @@
   <p id="empty" class="empty hidden">No cards yet. Tap <b>Scan</b> or <b>Add</b> below to start.</p>
 
   <nav class="tabbar">
-    <button data-act="scanCard"><span>◎</span>Scan card</button>
-    <button data-act="scanList"><span>☰</span>Scan list</button>
-    <button data-act="add"><span>＋</span>Add</button>
+    <button data-act="scanCard"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1.2"/></svg>Card</button>
+    <button data-act="scanPile"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="9" rx="1.2"/><rect x="14" y="4" width="7" height="9" rx="1.2"/><rect x="8.5" y="11" width="7" height="9" rx="1.2"/></svg>Pile</button>
+    <button data-act="scanList"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>List</button>
+    <button data-act="add"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>Search</button>
   </nav>
 </section>
 

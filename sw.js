@@ -1,4 +1,4 @@
-const V = 'holodex-v1';
+﻿const V = 'holodex-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'tcg-index' && k !== 'tcg-img').map(k => caches.delete(k)))).then(() => self.clients.claim())));

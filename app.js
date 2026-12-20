@@ -12,7 +12,7 @@ const badge = (t, short) => { const c = TYPE_COLORS[t] || '#ccc'; return `<span 
 const img = (base, q = 'low') => base ? `${base}/${q}.webp` : '';
 
 let rows = [], typeFilter = '', current = null, toastT;
-function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+function toast(m, err) { const t = $('#toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
 
 /* ---------- AUTH ---------- */
 sb.auth.onAuthStateChange((_e, session) => setTimeout(() => session ? enterApp() : showLogin(), 0));
@@ -52,25 +52,31 @@ function getCard(id) {
 }
 const summarize = c => ({ name: c.name, image: c.image || '', set: c.set?.name || '', setId: c.set?.id || '', localId: c.localId, total: c.set?.cardCount?.official || '', rarity: c.rarity || '', types: c.types || [], hp: c.hp || 0, category: c.category || '' });
 
+function dbErr(error) {
+  const m = /schema cache|does not exist|PGRST205/i.test(error.message + error.code) ? 'Database not set up yet: run schema.sql in Supabase'
+    : /JWT|auth/i.test(error.message) ? 'Session expired, please sign in again' : error.message;
+  toast(m, true); return false;
+}
+// returns true on success
 async function addCard(id, n = 1) {
   const ex = rows.find(r => r.card_id === id);
-  if (ex) { await setQty(ex, ex.qty + n); toast(`+${n} ${ex.data.name} (×${ex.qty})`); return; }
-  let c; try { c = await getCard(id); } catch { return toast('Could not load card'); }
+  if (ex) { if (!await setQty(ex, ex.qty + n)) return false; toast(`+${n} ${ex.data.name} (×${ex.qty})`); return true; }
+  let c; try { c = await getCard(id); } catch { toast('Could not load card data', true); return false; }
   const { data, error } = await sb.from('cards').insert({ card_id: id, qty: n, data: summarize(c) }).select().single();
-  if (error) return toast('Error: ' + error.message);
-  rows.unshift(data); saveLocal(); render(); toast(`+ ${c.name}`);
+  if (error) return dbErr(error);
+  rows.unshift(data); saveLocal(); render(); toast(`Added ${c.name}${n > 1 ? ' ×' + n : ''}`); return true;
 }
 async function setQty(r, q) {
   if (q <= 0) {
     const { error } = await sb.from('cards').delete().eq('id', r.id);
-    if (error) return toast('Error: ' + error.message);
+    if (error) return dbErr(error);
     rows = rows.filter(x => x !== r);
   } else {
     const { error } = await sb.from('cards').update({ qty: q }).eq('id', r.id);
-    if (error) return toast('Error: ' + error.message);
+    if (error) return dbErr(error);
     r.qty = q;
   }
-  saveLocal(); render();
+  saveLocal(); render(); return true;
 }
 
 function render() {
@@ -106,6 +112,7 @@ function tilt(el, e) {
 }
 document.addEventListener('pointermove', e => { const el = e.target.closest?.('.holo-card'); if (el) tilt(el, e); });
 document.addEventListener('pointerout', e => { const el = e.target.closest?.('.holo-card'); if (el && !el.contains(e.relatedTarget)) el.style.transform = ''; });
+['pointercancel', 'pointerup'].forEach(t => document.addEventListener(t, e => { const el = e.target.closest?.('.holo-card'); if (el && !el.classList.contains('big')) el.style.transform = ''; }));
 
 /* ---------- DETAIL ---------- */
 async function openDetail(r, fromEl) {
@@ -113,6 +120,8 @@ async function openDetail(r, fromEl) {
   current = r;
   const ov = $('#detail'), dc = $('#detailCard');
   ov.classList.remove('hidden'); ov.scrollTop = 0;
+  const tk = r.data.category && r.data.category !== 'Pokemon' ? r.data.category : r.data.types?.[0];
+  ov.style.setProperty('--tc', TYPE_COLORS[tk] || '#ff3b3b');
   dc.innerHTML = r.data.image ? `<img src="${esc(img(r.data.image))}" alt="">` : `<div class="noimg">${esc(r.data.name)}</div>`;
   if (r.data.image) { const hi = new Image(); hi.onload = () => { const i = dc.querySelector('img'); if (i && current === r) i.src = hi.src; }; hi.src = img(r.data.image, 'high'); }
   $('#detailStats').innerHTML = statsHTML(r);
@@ -131,7 +140,7 @@ function statsHTML(r, c) {
   let h = `<div ${I()}><div class="d-name">${esc(d.name)}</div><div class="d-sub">${esc([c?.set?.name || d.set, d.localId && `#${d.localId}${total ? '/' + total : ''}`, c?.rarity || d.rarity].filter(Boolean).join(' · '))}</div></div>`;
   if (c) {
     const types = (c.types || []).map(t => badge(t)).join(' ');
-    if (c.hp) h += `<div class="panel" ${I()}><h3>HP ${c.hp} &nbsp;${types}</h3><div class="bar"><i data-w="${Math.min(c.hp / 340, 1) * 100}"></i></div>${row('Stage', esc(c.stage))}${row('Evolves from', esc(c.evolveFrom))}</div>`;
+    if (c.hp) h += `<div class="panel" ${I()}><h3><span class="hp">HP ${esc(c.hp)}</span>${types}</h3><div class="bar"><i data-w="${Math.min(c.hp / 340, 1) * 100}"></i></div>${row('Stage', esc(c.stage))}${row('Evolves from', esc(c.evolveFrom))}</div>`;
     if (c.abilities?.length) h += `<div class="panel" ${I()}><h3>Abilities</h3>${c.abilities.map(a => `<div class="atk"><div class="atk-h">${esc(a.name)} <small style="color:var(--pink)">${esc(a.type)}</small></div><p>${esc(a.effect)}</p></div>`).join('')}</div>`;
     if (c.attacks?.length) h += `<div class="panel" ${I()}><h3>Attacks</h3>${c.attacks.map(a => `<div class="atk"><div class="atk-h">${(a.cost || []).map(t => badge(t, 1)).join('')} ${esc(a.name)}<span class="dmg">${esc(a.damage ?? '')}</span></div>${a.effect ? `<p>${esc(a.effect)}</p>` : ''}</div>`).join('')}</div>`;
     if (c.effect) h += `<div class="panel" ${I()}><h3>Effect</h3><p style="margin:0">${esc(c.effect)}</p></div>`;
@@ -156,7 +165,7 @@ function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.class
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { const o = b.closest('.overlay'); o.classList.add('hidden'); if (o.id === 'scanner') stopCam(); if (o.id === 'detail') current = null; });
 document.querySelector('.tabbar').onclick = e => {
   const a = e.target.closest('button')?.dataset.act;
-  if (a === 'scanCard') openScanner('card'); else if (a === 'scanList') openScanner('list'); else if (a === 'add') openAdder();
+  if (a === 'scanCard') openScanner('card'); else if (a === 'scanPile') openScanner('multi'); else if (a === 'scanList') openScanner('list'); else if (a === 'add') openAdder();
 };
 
 /* ---------- CARD INDEX (names -> printings) ---------- */
@@ -172,29 +181,37 @@ async function loadIndex() {
   byName = new Map();
   for (const b of await res.json()) { const k = norm(b.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(b); }
   names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  buckets = new Map();
+  for (const n of names) if (n.length >= 5) { if (!buckets.has(n[0])) buckets.set(n[0], []); buckets.get(n[0]).push(n); }
 }
+let buckets = null;
 function lev(a, b) {
   let p = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
   return p[b.length];
 }
-function matchName(line) {
-  const L = norm(line); if (L.length < 3) return null;
-  const pad = ` ${L} `;
-  for (const n of names) if (n.length >= 3 && pad.includes(` ${n} `)) return n;
-  const w = L.split(' '); let best = null, bs = 0;
-  for (const n of names) {
-    if (n.length < 5) continue;
-    const k = n.split(' ').length;
-    for (let i = 0; i + k <= w.length; i++) {
-      const win = w.slice(i, i + k).join(' ');
-      if (Math.abs(win.length - n.length) > n.length * .25) continue;
-      const s = 1 - lev(n, win) / Math.max(n.length, win.length);
-      if (s > bs) { bs = s; best = n; }
-    }
+function fuzzy(win) {
+  if (win.length < 5) return null;
+  let best = null, bs = 0;
+  for (const n of buckets.get(win[0]) || []) {
+    if (Math.abs(win.length - n.length) > n.length * .25) continue;
+    const s = 1 - lev(n, win) / Math.max(n.length, win.length);
+    if (s > bs) { bs = s; best = n; }
   }
   return bs >= .8 ? best : null;
 }
+// every card name in a line, left to right; exact (longest first) beats fuzzy
+function matchAll(line) {
+  const w = norm(line).split(' ').filter(Boolean), out = [];
+  for (let i = 0; i < w.length;) {
+    let hit = null, k;
+    for (k = Math.min(4, w.length - i); k >= 1; k--) { const s = w.slice(i, i + k).join(' '); if (s.length >= 3 && byName.has(s)) { hit = s; break; } }
+    if (!hit) for (k = Math.min(3, w.length - i); k >= 1; k--) { hit = fuzzy(w.slice(i, i + k).join(' ')); if (hit) break; }
+    if (hit) { out.push(hit); i += k; } else i++;
+  }
+  return out;
+}
+const matchName = line => matchAll(line)[0] || null;
 const NUM = /(\d{1,3})\s*\/\s*(\d{1,3})/;
 async function resolve(name, num, total) {
   let cands = byName.get(name) || [];
@@ -215,9 +232,9 @@ let stream = null, mode = 'card', worker = null;
 const video = $('#video'), status = m => $('#scanStatus').textContent = m;
 async function openScanner(m) {
   mode = m; $('#scanner').classList.remove('hidden'); $('#scanResults').innerHTML = '';
-  $('#scanTitle').textContent = m === 'card' ? 'Scan a card' : 'Scan a list';
-  $('#frame').classList.toggle('list', m === 'list');
-  status(m === 'card' ? 'Fit the card inside the frame, then Capture' : 'Point at the list, then Capture');
+  $('#scanTitle').textContent = { card: 'Scan a card', multi: 'Scan a pile', list: 'Scan a list' }[m];
+  $('#frame').classList.toggle('list', m !== 'card');
+  status({ card: 'Fit the card inside the frame, then Capture', multi: 'Lay cards flat in a grid with names visible. Photo gives the sharpest result.', list: 'Point at the list, then Capture' }[m]);
   loadIndex().catch(() => status('Card database offline'));
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
@@ -233,16 +250,17 @@ function toCanvas(src, sx, sy, sw, sh, scale) {
   for (let i = 0; i < p.length; i += 4) { const g = Math.min(255, Math.max(0, (0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2] - 128) * 1.5 + 128)); p[i] = p[i + 1] = p[i + 2] = g; }
   x.putImageData(d, 0, 0); return c;
 }
-async function ocr(canvas) {
-  if (!window.Tesseract) throw new Error('OCR not loaded yet');
+async function ocr(canvas, psm = '3') {
+  if (!window.Tesseract) throw new Error('Scanner engine still loading, try again in a moment');
   if (!worker) { status('Loading scanner engine (first time only)…'); worker = await Tesseract.createWorker('eng'); }
+  await worker.setParameters({ tessedit_pageseg_mode: psm }); // 11 = sparse text, best for many cards
   return (await worker.recognize(canvas)).data.text;
 }
 
 $('#captureBtn').onclick = async () => {
   if (!stream || !video.videoWidth) return status('No camera — use Photo');
   const vw = video.videoWidth, vh = video.videoHeight;
-  if (mode === 'list') return runScan(video, 0, 0, vw, vh, true);
+  if (mode !== 'card') return runScan(video, 0, 0, vw, vh, true);
   // map the on-screen frame to video pixels (object-fit: cover)
   const v = video.getBoundingClientRect(), f = $('#frame').getBoundingClientRect();
   const s = Math.max(v.width / vw, v.height / vh), ox = (vw * s - v.width) / 2, oy = (vh * s - v.height) / 2;
@@ -274,6 +292,16 @@ async function runScan(src, x, y, w, h, whole) {
       name ||= full.split('\n').map(matchName).find(Boolean);
       m ||= full.match(NUM);
       if (name) items.push({ name, num: m ? +m[1] : 0, total: m ? +m[2] : 0, qty: 1 });
+    } else if (mode === 'multi') {
+      status('Reading all cards… this can take 10–30 seconds');
+      const text = await ocr(toCanvas(src, x, y, w, h, Math.min(2, 3200 / Math.max(w, h))), '11');
+      status('Matching cards…');
+      const counts = new Map();
+      for (const line of text.split('\n')) {
+        if (norm(line).split(' ').length > 7) continue; // skip rules/attack text
+        for (const name of matchAll(line)) counts.set(name, (counts.get(name) || 0) + 1);
+      }
+      for (const [name, qty] of counts) items.push({ name, num: 0, total: 0, qty });
     } else {
       status('Reading list…');
       const text = await ocr(toCanvas(src, x, y, w, h, Math.min(2, 2200 / Math.max(w, h))));
@@ -300,15 +328,22 @@ function renderResults(items) {
       <div class="res ${it.added ? 'added' : ''}" data-i="${i}">
         ${it.best.image ? `<img src="${esc(img(it.best.image))}" alt="" data-pick>` : '<span></span>'}
         <div><div class="nm">${esc(it.best.name)}${it.qty > 1 ? ` ×${it.qty}` : ''}</div><div class="st">${esc(it.best.id)}${it.exact ? ' ✓' : ` · ${it.cands.length} printings`}</div></div>
-        <div class="btns">${it.cands.length > 1 ? '<button class="btn ghost" data-pick>Change</button>' : ''}<button class="btn primary" data-add ${it.added ? 'disabled' : ''}>${it.added ? 'Added' : 'Add'}</button></div>
+        <div class="btns">${it.cands.length > 1 && !it.added ? '<button class="btn ghost" data-pick>Change</button>' : ''}<button class="btn primary" data-add ${it.added ? 'disabled' : ''}>${it.added ? 'Added ✓' : 'Add'}</button>${it.added ? '' : '<button class="icon-btn" data-skip title="Not this card">✕</button>'}</div>
       </div>`).join('');
   };
   draw();
+  let adding = false;
   box.onclick = async e => {
-    if (e.target.closest('[data-all]')) { for (const it of items) if (!it.added) { await addCard(it.best.id, it.qty); it.added = true; } return draw(); }
+    if (adding) return;
+    if (e.target.closest('[data-all]')) {
+      adding = true;
+      for (const it of items) if (!it.added) { if (!await addCard(it.best.id, it.qty)) break; it.added = true; }
+      adding = false; return draw();
+    }
     const el = e.target.closest('.res'); if (!el) return;
     const it = items[el.dataset.i];
-    if (e.target.closest('[data-add]') && !it.added) { await addCard(it.best.id, it.qty); it.added = true; draw(); }
+    if (e.target.closest('[data-skip]')) { items.splice(el.dataset.i, 1); draw(); }
+    else if (e.target.closest('[data-add]') && !it.added) { adding = true; it.added = await addCard(it.best.id, it.qty); adding = false; draw(); }
     else if (e.target.closest('[data-pick]') && it.cands.length > 1) pick(it.best.name, it.cands, b => { it.best = b; it.exact = true; draw(); });
   };
 }
