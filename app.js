@@ -293,7 +293,9 @@ async function runScan(src, x, y, w, h, whole) {
       let top = '', bot = '';
       if (!whole) {
         const sc = Math.min(3, 1400 / w);
-        status('Reading name…'); top = await ocr(toCanvas(src, x, y, w, h * .2, sc));
+        status('Reading name…');
+        const t = await ocrFull(toCanvas(src, x, y, w, h * .2, sc));
+        top = [...t.lines].sort((a, b) => b.h - a.h).map(l => l.text).join('\n'); // biggest text first = the name, not "Evolves from…"
         status('Reading number…'); bot = await ocr(toCanvas(src, x, y + h * .82, w, h * .18, sc));
       }
       let full = '';
